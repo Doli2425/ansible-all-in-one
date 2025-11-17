@@ -1,0 +1,33 @@
+---
+- name: Restore system state after factcheck test
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Collect service facts
+      ansible.builtin.service_facts:
+
+    - name: Stop and disable httpd only if present
+      ansible.builtin.service:
+        name: httpd
+        state: stopped
+        enabled: false
+      when: ansible_facts.services['httpd.service'] is defined
+
+    - name: Remove custom index.html if exists
+      ansible.builtin.file:
+        path: /var/www/html/index.html
+        state: absent
+
+    - name: Remove httpd package (ok if already absent)
+      ansible.builtin.package:
+        name: httpd
+        state: absent
+
+    # firewalld는 삭제 금지 조건만 있으므로, 상태는 건드리지 않음
+    # 필요 시 아래처럼 "있을 때만 중지"로 바꿔도 됨.
+    # - name: Stop firewalld only if present (optional)
+    #   ansible.builtin.service:
+    #     name: firewalld
+    #     state: stopped
+    #     enabled: false
+    #   when: ansible_facts.services['firewalld.service'] is defined

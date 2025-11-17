@@ -1,0 +1,62 @@
+---
+- name: Restore web1 configured via custom facts
+  hosts: webserver
+  become: true
+  gather_facts: true   # ansible_local(custom facts) 를 읽어오려면 필요
+
+  vars:
+    facts_dir: /etc/ansible/facts.d
+
+  tasks:
+    - name: Collect service facts (to safely check service existence)
+    # firewalld/httpd 존재 여부 조건에서 사용
+      ansible.builtin.service_facts:
+
+    # 1) httpd(= ansible_local 값) 서비스 중지/비활성화
+    - name: Stop/disable app service from facts (if present)
+      ansible.builtin.service:
+        name: "{{ ansible_local.custom.general.service }}"
+        state: stopped
+        enabled: false
+      when:
+        - ansible_local is defined
+        - ansible_local.custom is defined
+        - ansible_local.custom.general is defined
+        - ansible_facts.services[(ansible_local.custom.general.service ~ '.service')] is defined
+
+    # 2) 방화벽 규칙 제거 (즉시/영구 모두) — firewalld 가 켜져 있을 때만 즉시 반영
+    - name: Remove firewall rule immediately if firewalld is running
+      ansible.posix.firewalld:
+        service: "{{ ansible_local.custom.general.fwsvc }}"
+        state: disabled
+        immediate: true
+        permanent: true
+      when:
+        - ansible_local.custom.general.fwsvc is defined
+        - ansible_facts.services['firewalld.service'] is defined
+        - ansible_facts.services['firewalld.service'].state == 'running'
+
+    # firewalld 가 꺼져 있다면 영구설정만 수정(즉시 반영은 생략)
+    - name: Remove firewall rule (permanent only) if firewalld is not running
+      ansible.posix.firewalld:
+        service: "{{ ansible_local.custom.general.fwsvc }}"
+        state: disabled
+        permanent: true
+      when:
+        - ansible_local.custom.general.fwsvc is defined
+        - ansible_facts.services['firewalld.service'] is defined
+        - ansible_facts.services['firewalld.service'].state != 'running'
+
+    # 3) firewalld 서비스 중지/비활성화
+    - name: Stop/disable firewalld (if present)
+      ansible.builtin.service:
+        name: firewalld
+        state: stopped
+        enabled: false
+      when: ansible_facts.services['firewalld.service'] is defined
+
+    # 4) 사용자 정의 팩트 디렉터리 제거 (지시사항: rm -rf /etc/ansible/facts.d)
+    - name: Remove custom facts directory (rm -rf /etc/ansible/facts.d)
+      ansible.builtin.file:
+        path: "{{ facts_dir }}"
+        state: absent

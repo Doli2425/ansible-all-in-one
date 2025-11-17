@@ -1,0 +1,5 @@
+---
+- name: Remove packages - {{ packages }}
+  ansible.builtin.dnf:
+    name: "{{ packages }}"
+    state: absent

@@ -1,0 +1,44 @@
+---
+- name: Restore playbook.yml (robust)
+  hosts: all
+  gather_facts: true
+
+  vars:
+    remove_pkgs:
+      - mariadb
+      - mariadb-server
+      - python3-PyMySQL
+
+  tasks:
+    - name: 0) 설치된 패키지 수집
+      ansible.builtin.package_facts:
+        manager: auto
+
+    # MariaDB RPM이 깔려 있으면 서비스는 mariadb 로 본다
+    - name: DB 서비스명 결정 - mariadb
+      ansible.builtin.set_fact:
+        db_service: mariadb
+      when: "'mariadb-server' in ansible_facts.packages or 'mariadb' in ansible_facts.packages"
+
+    # MySQL 커뮤니티 RPM이면 mysqld
+    - name: DB 서비스명 결정 - mysqld
+      ansible.builtin.set_fact:
+        db_service: mysqld
+      when: db_service is not defined and
+            ("mysql-community-server" in ansible_facts.packages or
+             "mysql-server" in ansible_facts.packages)
+
+    # 서비스가 정의된 호스트에서만 정지(정의 안 됐으면 건너뜀)
+    - name: 1) DB 서비스 중지 (있을 때만)
+      ansible.builtin.systemd:
+        name: "{{ db_service }}"
+        state: stopped
+        enabled: false
+      when: db_service is defined
+      failed_when: false   # 유닛 없으면 그냥 넘어가게
+
+    # 패키지는 배포판 상관없이 absent (설치 안돼 있으면 자연스레 no-change)
+    - name: 2) 패키지 삭제
+      ansible.builtin.package:
+        name: "{{ remove_pkgs }}"
+        state: absent

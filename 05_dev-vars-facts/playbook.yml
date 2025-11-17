@@ -1,0 +1,38 @@
+---
+- name: Install Apache and start the service (using custom facts)
+  hosts: webserver
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: 0) 필요한 패키지 설치 (httpd, firewalld, python 바인딩)
+      ansible.builtin.package:
+        name:
+          - "{{ ansible_local.custom.general.package | default('httpd') }}"
+          - firewalld
+          - python3-firewall
+        state: present
+
+    - name: 1) 패키지 설치 - {{ ansible_local.custom.general.package }}
+      ansible.builtin.dnf:
+        name: "{{ ansible_local.custom.general.package }}"
+        state: present
+
+    - name: 2) 서비스 기동 - {{ ansible_local.custom.general.service }}
+      ansible.builtin.service:
+        name: "{{ ansible_local.custom.general.service }}"
+        enabled: true
+        state: "{{ ansible_local.custom.general.state }}"
+
+    - name: 2-1) firewalld 기동 (immediate 적용을 위해 필요)
+      ansible.builtin.service:
+        name: firewalld
+        enabled: true
+        state: started
+
+    - name: 3) 방화벽 등록
+      ansible.posix.firewalld:
+        service: "{{ ansible_local.custom.general.fwsvc }}"
+        permanent: true
+        immediate: true
+        state: enabled

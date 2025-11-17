@@ -1,0 +1,11 @@
+---
+- name: Restore: remove httpd & tomcat (keep epel-release)
+  hosts: all
+
+  tasks:
+    - name: Remove only httpd and tomcat
+      ansible.builtin.include_tasks: remove_packages.yml
+      vars:
+        packages:
+          - httpd
+          - tomcat
